@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JACUY TERMINAL</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- ═══════════ LOADING ═══════════════════════════════════════ -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text">CARREGANDO CARTEIRA...</div>
+</div>
+
+<!-- ═══════════ TOP BAR ═══════════════════════════════════════ -->
+<header class="bbg-topbar">
+  <div class="bbg-topbar-left">
+    <div class="bbg-fund-ticker">JACUY FIRF</div>
+    <div class="bbg-fund-sub">HARBOUR JACUY — RENDA FIXA CRÉDITO</div>
+  </div>
+
+  <div class="bbg-cota-block">
+    <div class="bbg-cota-label">COTA LÍQUIDA</div>
+    <div class="bbg-cota-row">
+      <span class="bbg-cota-value" id="cotaValue">—</span>
+      <span class="bbg-cota-change neutral" id="cotaChange">—</span>
+    </div>
+    <div class="bbg-cota-ref" id="cotaRef">—</div>
+  </div>
+
+  <div class="bbg-topbar-actions">
+    {% if role == 'admin' %}
+    <button class="bbg-btn" onclick="showTab('upload')">⬆ UPLOAD PDF</button>
+    {% endif %}
+    <a class="bbg-btn bbg-btn-logout" href="/logout">SAIR</a>
+  </div>
+</header>
+
+<!-- ═══════════ STATS BAR ════════════════════════════════════ -->
+<div class="bbg-statsbar">
+  <div class="bbg-stat">
+    <span class="bbg-stat-lbl">PL</span>
+    <span class="bbg-stat-val" id="statPL">—</span>
+  </div>
+  <span class="bbg-sep">│</span>
+  <div class="bbg-stat">
+    <span class="bbg-stat-lbl">COTAS</span>
+    <span class="bbg-stat-val" id="statCotas">—</span>
+  </div>
+  <span class="bbg-sep">│</span>
+  <div class="bbg-stat">
+    <span class="bbg-stat-lbl">DURATION</span>
+    <span class="bbg-stat-val" id="statDuration">—</span>
+  </div>
+  <span class="bbg-sep">│</span>
+  <div class="bbg-stat">
+    <span class="bbg-stat-lbl">DIA</span>
+    <span class="bbg-stat-val" id="statDia">—</span>
+  </div>
+  <span class="bbg-sep">│</span>
+  <div class="bbg-stat">
+    <span class="bbg-stat-lbl">MÊS</span>
+    <span class="bbg-stat-val" id="statMes">—</span>
+  </div>
+  <span class="bbg-sep">│</span>
+  <div class="bbg-stat">
+    <span class="bbg-stat-lbl">ANO</span>
+    <span class="bbg-stat-val" id="statAno">—</span>
+  </div>
+  <span class="bbg-sep">│</span>
+  <div class="bbg-stat">
+    <span class="bbg-stat-lbl">ACUM.</span>
+    <span class="bbg-stat-val" id="statAcum">—</span>
+  </div>
+  <span class="bbg-sep">│</span>
+  <div class="bbg-stat">
+    <span class="bbg-stat-lbl">%CDI MÊS</span>
+    <span class="bbg-stat-val" id="statCdiMes">—</span>
+  </div>
+  <span class="bbg-sep">│</span>
+  <div class="bbg-stat">
+    <span class="bbg-stat-lbl">%CDI ANO</span>
+    <span class="bbg-stat-val" id="statCdiAno">—</span>
+  </div>
+  <span class="bbg-sep">│</span>
+  <div class="bbg-stat">
+    <span class="bbg-stat-lbl">POSIÇÃO</span>
+    <span class="bbg-stat-val muted" id="statData">—</span>
+  </div>
+</div>
+
+<!-- ═══════════ FUNCTION BAR (ABAS) ═════════════════════════ -->
+<nav class="bbg-fnbar">
+  <button class="bbg-fn active" onclick="showTab('carteira')" id="tab-carteira">
+    <span class="fn-num">F1</span> CARTEIRA
+  </button>
+  <button class="bbg-fn" onclick="showTab('analise')" id="tab-analise">
+    <span class="fn-num">F2</span> ANÁLISE
+  </button>
+  <button class="bbg-fn" onclick="showTab('historico')" id="tab-historico">
+    <span class="fn-num">F3</span> HISTÓRICO
+  </button>
+  {% if role == 'admin' %}
+  <button class="bbg-fn" onclick="showTab('upload')" id="tab-upload">
+    <span class="fn-num">F4</span> UPLOAD PDF
+  </button>
+  {% endif %}
+</nav>
+
+<!-- ═══════════════════════════════════════════════════════════
+     ABA F1 — CARTEIRA
+     ═══════════════════════════════════════════════════════════ -->
+<div class="tab-content active" id="content-carteira">
+  <div class="table-wrapper">
+    <table id="portfolioTable">
+      <thead>
+        <tr>
+          <th>TIPO</th>
+          <th>EMISSOR</th>
+          <th>TÍTULO</th>
+          <th>VENCIMENTO</th>
+          <th class="num">TAXA/SPREAD</th>
+          <th class="num">FINANCEIRO (R$)</th>
+          <th class="num">% P.L.</th>
+          <th class="num">GANHO DIÁRIO (R$)</th>
+        </tr>
+      </thead>
+      <tbody id="portfolioBody">
+        <tr><td colspan="8" class="empty-state">CARREGANDO...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     ABA F2 — ANÁLISE
+     ═══════════════════════════════════════════════════════════ -->
+<div class="tab-content" id="content-analise">
+  <div class="charts-grid">
+    <!-- Alocação por tipo -->
+    <div class="chart-card">
+      <div class="chart-title">ALOCAÇÃO POR TIPO DE ATIVO</div>
+      <canvas id="chartTipo"></canvas>
+    </div>
+    <!-- Concentração por emissor -->
+    <div class="chart-card">
+      <div class="chart-title">CONCENTRAÇÃO POR EMISSOR (TOP 10)</div>
+      <canvas id="chartEmissor"></canvas>
+    </div>
+    <!-- Perfil de vencimento -->
+    <div class="chart-card wide">
+      <div class="chart-title">PERFIL DE VENCIMENTOS (R$)</div>
+      <canvas id="chartVencimento"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     ABA F3 — HISTÓRICO
+     ═══════════════════════════════════════════════════════════ -->
+<div class="tab-content" id="content-historico">
+  <div class="hist-toolbar">
+    <span style="font-size:9px;color:var(--text-muted);letter-spacing:1px;">HISTÓRICO DE COTAS vs CDI ACUMULADO</span>
+  </div>
+  <div class="charts-grid">
+    <div class="chart-card wide">
+      <div class="chart-title">EVOLUÇÃO DA COTA</div>
+      <canvas id="chartHistCota" style="max-height:320px;"></canvas>
+    </div>
+    <div class="chart-card wide">
+      <div class="chart-title">RENTABILIDADE DIÁRIA (%)</div>
+      <canvas id="chartHistRent" style="max-height:200px;"></canvas>
+    </div>
+  </div>
+  <div class="hist-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>DATA</th>
+          <th class="num">COTA LÍQUIDA</th>
+          <th class="num">VAR. DIA (%)</th>
+          <th class="num">%CDI DIA</th>
+          <th class="num">VAR. MÊS (%)</th>
+          <th class="num">VAR. ANO (%)</th>
+          <th class="num">ACUMULADO (%)</th>
+          <th class="num">PL (R$)</th>
+          {% if role == 'admin' %}
+          <th></th>
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody id="histBody">
+        <tr><td colspan="9" class="empty-state">NENHUM REGISTRO</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     ABA F4 — UPLOAD PDF (apenas admin)
+     ═══════════════════════════════════════════════════════════ -->
+{% if role == 'admin' %}
+<div class="tab-content" id="content-upload">
+  <div class="upload-wrap">
+    <div class="upload-card">
+      <div class="upload-title">◆ IMPORTAR POSIÇÃO DO BTG PACTUAL</div>
+      <p style="font-size:10px;color:var(--text-muted);margin-bottom:20px;">
+        Faça upload do PDF gerado pelo sistema BTG (relatório "Resumo da Carteira").
+        O sistema extrai automaticamente as posições, cota e rentabilidade.
+      </p>
+
+      <div class="upload-dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+        <div class="upload-dropzone-text">⬆ CLIQUE OU ARRASTE O PDF AQUI</div>
+        <div class="upload-dropzone-sub" id="dropzoneFile">Formatos aceitos: PDF</div>
+      </div>
+      <input type="file" id="fileInput" class="upload-file-input" accept=".pdf" />
+
+      <!-- Preview dos dados extraídos -->
+      <div class="preview-section" id="previewSection" style="display:none;">
+        <div class="preview-title">◆ DADOS EXTRAÍDOS — CONFIRME ANTES DE SALVAR</div>
+
+        <div class="preview-grid" id="previewResumo"></div>
+
+        <div style="margin-top:16px;">
+          <div class="preview-title">POSIÇÕES EXTRAÍDAS</div>
+          <div class="table-wrapper" style="max-height:320px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>TIPO</th><th>EMISSOR</th><th>TÍTULO</th>
+                  <th>VENCIMENTO</th><th class="num">TAXA</th>
+                  <th class="num">FINANCEIRO</th><th class="num">GANHO DIÁRIO</th>
+                </tr>
+              </thead>
+              <tbody id="previewBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="upload-actions">
+          <button class="bbg-btn bbg-btn-primary" onclick="confirmarUpload()">✓ SALVAR POSIÇÃO</button>
+          <button class="bbg-btn" onclick="cancelarUpload()">CANCELAR</button>
+        </div>
+        <div class="upload-status hidden" id="uploadStatus"></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<script src="/static/app.js"></script>
+</body>
+</html>

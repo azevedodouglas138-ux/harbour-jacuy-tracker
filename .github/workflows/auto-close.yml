@@ -1,0 +1,22 @@
+name: Auto Close — Jacuy FIRF
+
+on:
+  schedule:
+    # 18:15 BRT (horário de Brasília) = 21:15 UTC, segunda a sexta
+    - cron: "15 21 * * 1-5"
+  workflow_dispatch:   # permite executar manualmente
+
+jobs:
+  auto-close:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Registrar fechamento diário
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            -X POST "${{ secrets.APP_URL }}/api/auto-close" \
+            -H "X-Secret: ${{ secrets.AUTO_CLOSE_SECRET }}")
+          echo "HTTP status: $STATUS"
+          if [ "$STATUS" != "200" ]; then
+            echo "Erro ao registrar fechamento (HTTP $STATUS)"
+            exit 1
+          fi
