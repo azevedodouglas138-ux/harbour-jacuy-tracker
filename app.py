@@ -56,7 +56,7 @@ def _github_push(relative_path, content_str, commit_msg):
             payload["sha"] = sha
         resp = req.put(api_url, json=payload, headers=headers, timeout=15)
         if not resp.ok:
-            print(f"[github_push] {relative_path} → {resp.status_code}: {resp.text[:200]}")
+            print(f"[github_push] {relative_path} -> {resp.status_code}: {resp.text[:200]}")
     except Exception as e:
         print(f"[github_push] error: {e}")
 
@@ -145,7 +145,7 @@ def login():
             session["user"] = u
             session["role"] = "viewer"
             return redirect(url_for("index"))
-        return render_template("login.html", error="Usuário ou senha incorretos.")
+        return render_template("login.html", error="Usuario ou senha incorretos.")
     return render_template("login.html", error=None)
 
 @app.route("/logout")
@@ -204,7 +204,7 @@ def api_upload_pdf():
         return jsonify({"error": "Nenhum arquivo enviado"}), 400
     f = request.files["file"]
     if not f.filename.lower().endswith(".pdf"):
-        return jsonify({"error": "Apenas arquivos PDF são aceitos"}), 400
+        return jsonify({"error": "Apenas arquivos PDF sao aceitos"}), 400
 
     pdf_bytes = f.read()
     try:
@@ -221,7 +221,6 @@ def api_save_position():
     if not body:
         return jsonify({"error": "Payload vazio"}), 400
 
-    # Salva carteira
     portfolio_data = {
         "date": body.get("date", ""),
         "positions": body.get("positions", []),
@@ -229,14 +228,12 @@ def api_save_position():
     }
     save_portfolio(portfolio_data)
 
-    # Adiciona ao histórico de cotas
     summary = body.get("summary", {})
     if summary.get("date") and summary.get("cota_liquida"):
         hist = load_quota_history()
-        # Remove entrada existente da mesma data
         hist = [h for h in hist if h.get("date") != summary["date"]]
         hist.append({
-            "date":        summary.get("date", ""),
+            "date":         summary.get("date", ""),
             "cota_liquida": summary.get("cota_liquida", 0),
             "cota_bruta":   summary.get("cota_bruta", 0),
             "patrimonio":   summary.get("patrimonio", 0),
@@ -260,95 +257,28 @@ def api_save_position():
 # ─────────────────────────────────────────────────────────────────
 
 def _clean_num(s):
-    """Convert '1.419.808,95' or '(1.065,30)' to float."""
+    """Convert BTG US-format numbers: '1,419,808.95' or '(1,065.30)' to float.
+    BTG PDFs use comma as thousands separator and period as decimal separator."""
     if s is None:
         return 0.0
-    s = str(s).strip().replace("\xa0", "")
+    s = str(s).strip().replace("\xa0", "").replace(" ", "").replace("$", "")
     negative = s.startswith("(") and s.endswith(")")
     s = s.strip("()")
-    s = s.replace(".", "").replace(",", ".")
+    s = s.replace(",", "")   # remove thousands commas
     try:
-        val = float(s)
-        return -val if negative else val
+        return -float(s) if negative else float(s)
     except ValueError:
         return 0.0
 
 def _parse_date_br(s):
-    """'26/03/2026' → '2026-03-26'"""
+    """'26/03/2026' -> '2026-03-26'"""
     try:
         return datetime.strptime(s.strip(), "%d/%m/%Y").strftime("%Y-%m-%d")
     except Exception:
         return s.strip() if s else ""
 
-def _extract_summary(text):
-    """Extract summary fields from the Resumo da Carteira section."""
-    summary = {}
-
-    # Data da posição (from header e.g. "Posição:26/03/2026")
-    m = re.search(r"Posi[çc][aã]o[:\s]+(\d{2}/\d{2}/\d{4})", text, re.IGNORECASE)
-    if m:
-        summary["date"] = _parse_date_br(m.group(1))
-
-    # Patrimônio
-    m = re.search(r"PATRIM[ÔO]NIO\s+([\d.,]+)", text)
-    if m:
-        summary["patrimonio"] = _clean_num(m.group(1))
-
-    # Cota Líquida
-    m = re.search(r"COTA\s+L[ÍI]QUIDA\s+([\d.]+)", text)
-    if m:
-        summary["cota_liquida"] = float(m.group(1))
-
-    # Cota Bruta
-    m = re.search(r"COTA\s+BRUTA\s+([\d.]+)", text)
-    if m:
-        summary["cota_bruta"] = float(m.group(1))
-
-    # Quantidade de Cotas
-    m = re.search(r"QUANTIDADE\s+DE\s+COTAS\s+([\d.,]+)", text)
-    if m:
-        summary["num_cotas"] = _clean_num(m.group(1))
-
-    # Duration
-    m = re.search(r"DURATION\s+([\d.,]+)", text)
-    if m:
-        summary["duration"] = _clean_num(m.group(1))
-
-    # Rentabilidades — linha: COTA  0.0474  1.0597  3.2845  6.5087
-    m = re.search(
-        r"COTA\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)", text
-    )
-    if m:
-        summary["rent_dia"]  = _clean_num(m.group(1))
-        summary["rent_mes"]  = _clean_num(m.group(2))
-        summary["rent_ano"]  = _clean_num(m.group(3))
-        summary["rent_acum"] = _clean_num(m.group(4))
-
-    # %CDI linha: %CDI  87.3936  101.0860  101.2528  73.0189
-    m = re.search(
-        r"%CDI\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)", text
-    )
-    if m:
-        summary["cdi_dia"]  = _clean_num(m.group(1))
-        summary["cdi_mes"]  = _clean_num(m.group(2))
-        summary["cdi_ano"]  = _clean_num(m.group(3))
-        summary["cdi_acum"] = _clean_num(m.group(4))
-
-    return summary
-
-# Mapeamento: palavras-chave → tipo normalizado
-_TIPO_MAP = {
-    "LFT":       "LFT",
-    "CDB":       "CDB",
-    "LF CDIE":   "LF",
-    "LF":        "LF",
-    "LFSC":      "LFSC",
-    "LFSN":      "LFSN",
-    "DEBENTURE": "DEBENTURE",
-    "FIDC":      "FIDC",
-    "FI RF":     "FI RF",
-    "FI ":       "FI RF",
-}
+def _is_date(s):
+    return bool(re.match(r"^\d{2}/\d{2}/\d{4}$", s.strip()))
 
 def _normalize_tipo(titulo):
     t = titulo.upper()
@@ -364,145 +294,266 @@ def _normalize_tipo(titulo):
         return "CDB"
     if "FIDC" in t:
         return "FIDC"
-    if "DEBENTURE" in t or any(c.isalpha() and len(titulo) == 6 for c in [titulo]):
-        return "DEBENTURE"
-    return "OUTROS"
+    return "DEBENTURE"
 
-def _parse_positions_pdfplumber(pdf_bytes):
+def _extract_summary(text):
+    """Extract summary fields from the Resumo da Carteira section."""
+    summary = {}
+
+    # Data da posicao — e.g. "Posicao:26/03/2026" or "Posicao: 26/03/2026"
+    m = re.search(r"Posi[cç][aã]o[:\s]+(\d{2}/\d{2}/\d{4})", text, re.IGNORECASE)
+    if m:
+        summary["date"] = _parse_date_br(m.group(1))
+
+    # Patrimonio — e.g. "PATRIMONIO 11,435,998.80"
+    m = re.search(r"PATRIM[OÔ]NIO\s+([\d,]+\.[\d]+)", text, re.IGNORECASE)
+    if m:
+        summary["patrimonio"] = _clean_num(m.group(1))
+
+    # Cota Liquida — long decimal like 1.065087410252
+    m = re.search(r"COTA\s+L[IÍiíI]QUIDA\s+([\d.]+)", text, re.IGNORECASE)
+    if not m:
+        m = re.search(r"COTA LIQUIDA\s+([\d.]+)", text, re.IGNORECASE)
+    if m:
+        try:
+            summary["cota_liquida"] = float(m.group(1))
+        except ValueError:
+            pass
+
+    # Cota Bruta
+    m = re.search(r"COTA\s+BRUTA\s+([\d.]+)", text, re.IGNORECASE)
+    if m:
+        try:
+            summary["cota_bruta"] = float(m.group(1))
+        except ValueError:
+            pass
+
+    # Quantidade de Cotas — e.g. "10,737,145.784303"
+    m = re.search(r"QUANTIDADE\s+DE\s+COTAS\s+([\d,]+\.[\d]+)", text, re.IGNORECASE)
+    if m:
+        summary["num_cotas"] = _clean_num(m.group(1))
+
+    # Duration — short decimal like "869.82"
+    m = re.search(r"\bDURATION\s+(\d{1,6}\.\d{1,4})\b", text, re.IGNORECASE)
+    if m:
+        try:
+            summary["duration"] = float(m.group(1))
+        except ValueError:
+            pass
+
+    # Rentabilidades: look for the section header, then COTA line with 4 small decimals
+    rent_m = re.search(
+        r"Rentabilidades[\s\S]{0,300}?\bCOTA\b\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)",
+        text, re.IGNORECASE
+    )
+    if rent_m:
+        try:
+            summary["rent_dia"]  = float(rent_m.group(1))
+            summary["rent_mes"]  = float(rent_m.group(2))
+            summary["rent_ano"]  = float(rent_m.group(3))
+            summary["rent_acum"] = float(rent_m.group(4))
+        except ValueError:
+            pass
+
+    # %CDI — e.g. "%CDI 87.3936 101.0860 101.2528 73.0189"
+    cdi_m = re.search(
+        r"%CDI\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)",
+        text, re.IGNORECASE
+    )
+    if cdi_m:
+        try:
+            summary["cdi_dia"]  = float(cdi_m.group(1))
+            summary["cdi_mes"]  = float(cdi_m.group(2))
+            summary["cdi_ano"]  = float(cdi_m.group(3))
+            summary["cdi_acum"] = float(cdi_m.group(4))
+        except ValueError:
+            pass
+
+    return summary
+
+# ── Text-based position parser ────────────────────────────────────
+
+def _parse_titulo_line(tokens):
     """
-    Parse positions from BTG PDF using pdfplumber.
-    Returns list of position dicts.
+    Parse a private/public title position line split into tokens.
+
+    Private (CDB/LF/LFSC/LFSN/Debenture) columns:
+      Data | Vencimento | Qtd | Titulo(1-2 words) |
+      Financeiro | P.U. | Coupon/Rent | Ganho | QtdMargem | Emissor...
+
+    Public (LFT) columns:
+      Data | Vencimento | Qtd | Titulo(2 words) |
+      Financeiro | P.U. | Coupon/Rent | Taxa | Ganho | QtdMargem | QtdTermo
     """
-    import pdfplumber
-
-    positions = []
-    full_text = ""
-
-    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-        for page in pdf.pages:
-            # Extract tables
-            tables = page.extract_tables()
-            for table in tables:
-                for row in table:
-                    if row is None or len(row) < 5:
-                        continue
-                    # Clean row cells
-                    row = [str(c).strip() if c else "" for c in row]
-
-                    # Skip header rows
-                    first = row[0].upper()
-                    if any(h in first for h in ["DATA", "CNPJ", "ATIVOS", "NOME", "PORTFOLIO", "RESUMO"]):
-                        continue
-
-                    # Detect row type based on content patterns
-                    # Pattern: date / date / qty / tipo / financeiro / pu / taxa / ganho / qtdmarg / emissor
-                    # OR:      cnpj / portfolio / qty / quota / financeiro / %pl / ganho
-                    pos = _try_parse_titulo_row(row)
-                    if pos:
-                        positions.append(pos)
-                        continue
-                    pos = _try_parse_fidc_row(row)
-                    if pos:
-                        positions.append(pos)
-
-            # Also extract raw text for summary
-            page_text = page.extract_text() or ""
-            full_text += page_text + "\n"
-
-    return positions, full_text
-
-def _is_date(s):
-    return bool(re.match(r"\d{2}/\d{2}/\d{4}", s.strip()))
-
-def _try_parse_titulo_row(row):
-    """
-    Expected columns (private titles):
-    Data | Vencimento | Quantidade | Titulo | Financeiro | P.U. | Coupon/Rent | Ganho Diários | QtdMargem | Emissor
-    OR for public LFT:
-    Data | Vencimento | Quantidade | Título | Financeiro | P.U. | Coupon/Rent | Taxa | Ganho | QtdMargem | QtdTermo
-    """
-    if len(row) < 6:
+    if len(tokens) < 7:
         return None
-    if not (_is_date(row[0]) and _is_date(row[1])):
+    if not (_is_date(tokens[0]) and _is_date(tokens[1])):
         return None
 
-    titulo  = row[3].strip() if len(row) > 3 else ""
-    if not titulo:
+    data_compra = _parse_date_br(tokens[0])
+    vencimento  = _parse_date_br(tokens[1])
+    quantidade  = _clean_num(tokens[2])
+
+    # Title: 1 or 2 uppercase word tokens before first decimal number
+    title_parts = []
+    num_start = 3
+    for i in range(3, min(8, len(tokens))):
+        tok = tokens[i]
+        if re.match(r"^[\d,]+\.[\d]+$", tok):
+            num_start = i
+            break
+        title_parts.append(tok)
+
+    if not title_parts:
         return None
 
-    tipo    = _normalize_tipo(titulo)
-    financ  = _clean_num(row[4]) if len(row) > 4 else 0
-    ganho   = _clean_num(row[7]) if len(row) > 7 else 0
-    emissor = row[9].strip()    if len(row) > 9 else ""
+    titulo = " ".join(title_parts)
+    tipo   = _normalize_tipo(titulo)
 
-    # For LFT (public), emissor is not in same position
+    nums = tokens[num_start:]
+    if len(nums) < 3:
+        return None
+
+    financeiro = _clean_num(nums[0])
+
     if tipo == "LFT":
+        # nums: financeiro, pu, coupon/rent, taxa, ganho, qtd.margem, qtd.termo
+        taxa    = nums[2] if len(nums) > 2 else ""
+        ganho   = _clean_num(nums[4]) if len(nums) > 4 else 0
         emissor = "TESOURO NACIONAL"
-        taxa_str = row[7].strip() if len(row) > 7 else ""
-        ganho    = _clean_num(row[8]) if len(row) > 8 else 0
     else:
-        taxa_str = row[6].strip() if len(row) > 6 else ""
+        # nums: financeiro, pu, coupon/rent, ganho, qtd_margem, emissor...
+        taxa  = nums[2] if len(nums) > 2 else ""
+        ganho = _clean_num(nums[3]) if len(nums) > 3 else 0
+        if len(nums) > 5:
+            emissor = " ".join(nums[5:])
+        elif len(nums) > 4 and not re.match(r"^[\d,.]+$", nums[4]):
+            emissor = nums[4]
+        else:
+            emissor = ""
 
     return {
         "tipo":        tipo,
-        "emissor":     emissor,
+        "emissor":     emissor.strip(),
         "titulo":      titulo,
-        "data_compra": _parse_date_br(row[0]),
-        "vencimento":  _parse_date_br(row[1]),
-        "quantidade":  _clean_num(row[2]) if len(row) > 2 else 0,
-        "financeiro":  financ,
-        "taxa":        taxa_str,
+        "data_compra": data_compra,
+        "vencimento":  vencimento,
+        "quantidade":  quantidade,
+        "financeiro":  financeiro,
+        "taxa":        taxa,
         "ganho_diario": ganho,
     }
 
-def _try_parse_fidc_row(row):
+def _parse_fidc_line(tokens):
     """
-    Expected columns (FIDCs / portfolio):
-    CNPJ | Portfolio | Quantidade | Quota | Financeiro | % P.L. | Ganho Diário
+    Parse a FIDC/portfolio line.
+    Columns: CNPJ(14 digits) | Name... | Qtd | Quota | Financeiro | %PL | GanhoDiario
     """
-    if len(row) < 6:
+    if len(tokens) < 8:
         return None
-    cnpj = row[0].strip()
-    # CNPJ pattern: 14 digits with dots/slashes
-    if not re.match(r"\d{2}[\.\d]{10,}", cnpj.replace(".", "").replace("/", "").replace("-", "")):
+    cnpj = tokens[0]
+    if not re.match(r"^\d{14}$", cnpj):
+        return None
+
+    try:
+        ganho      = _clean_num(tokens[-1])
+        pl_pct     = _clean_num(tokens[-2])
+        financeiro = _clean_num(tokens[-3])
+        name       = " ".join(tokens[1:-5])
+        quantidade = _clean_num(tokens[-5])
+    except (IndexError, ValueError):
+        return None
+
+    if financeiro == 0:
         return None
 
     return {
-        "tipo":       "FIDC",
-        "emissor":    row[1].strip() if len(row) > 1 else "",
-        "titulo":     row[1].strip() if len(row) > 1 else "",
+        "tipo":        "FIDC",
+        "emissor":     name.strip(),
+        "titulo":      name.strip(),
         "data_compra": "",
-        "vencimento": "",
-        "quantidade": _clean_num(row[2]) if len(row) > 2 else 0,
-        "financeiro": _clean_num(row[4]) if len(row) > 4 else 0,
-        "taxa":       f"{_clean_num(row[5]):.2f}% P.L." if len(row) > 5 else "",
-        "ganho_diario": _clean_num(row[6]) if len(row) > 6 else 0,
-        "cnpj":       cnpj,
+        "vencimento":  "",
+        "quantidade":  quantidade,
+        "financeiro":  financeiro,
+        "taxa":        f"{pl_pct:.2f}% PL",
+        "ganho_diario": ganho,
+        "pl_pct":      pl_pct,
+        "cnpj":        cnpj,
     }
 
-def parse_btg_pdf(pdf_bytes):
-    """
-    Main entry point: parse BTG PDF and return structured dict.
-    """
-    positions, full_text = _parse_positions_pdfplumber(pdf_bytes)
-    summary = _extract_summary(full_text)
-
-    # Deduplicate and sort
+def _parse_positions_from_text(full_text):
+    """Parse positions line by line from pdfplumber extracted text."""
+    positions = []
     seen = set()
-    unique_positions = []
-    for p in positions:
-        key = (p.get("tipo"), p.get("emissor"), p.get("vencimento"), p.get("financeiro"))
-        if key not in seen and p.get("financeiro", 0) != 0:
-            seen.add(key)
-            unique_positions.append(p)
 
-    unique_positions.sort(key=lambda x: (x.get("tipo", ""), x.get("emissor", "")))
+    for raw_line in full_text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        tokens = line.split()
+        if len(tokens) < 5:
+            continue
+
+        pos = None
+        if len(tokens) > 1 and _is_date(tokens[0]) and _is_date(tokens[1]):
+            pos = _parse_titulo_line(tokens)
+        elif re.match(r"^\d{14}$", tokens[0]):
+            pos = _parse_fidc_line(tokens)
+
+        if pos and pos.get("financeiro", 0) != 0:
+            key = (pos.get("tipo"), pos.get("emissor"), pos.get("vencimento"), pos.get("financeiro"))
+            if key not in seen:
+                seen.add(key)
+                positions.append(pos)
+
+    return positions
+
+TIPO_ORDER_LIST = ["LFT", "CDB", "LF", "LFSC", "LFSN", "DEBENTURE", "FIDC", "OUTROS"]
+
+def parse_btg_pdf(pdf_bytes):
+    """Main entry point: parse BTG PDF and return structured dict."""
+    import pdfplumber
+
+    full_text = ""
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        for page in pdf.pages:
+            full_text += (page.extract_text() or "") + "\n"
+
+    summary   = _extract_summary(full_text)
+    positions = _parse_positions_from_text(full_text)
+
+    def sort_key(x):
+        t = x.get("tipo", "OUTROS")
+        idx = TIPO_ORDER_LIST.index(t) if t in TIPO_ORDER_LIST else 99
+        return (idx, x.get("emissor", ""))
+
+    positions.sort(key=sort_key)
 
     return {
         "date":      summary.get("date", ""),
         "summary":   summary,
-        "positions": unique_positions,
+        "positions": positions,
     }
+
+# ─────────────────────────────────────────────────────────────────
+# API — Debug PDF (returns raw extracted text)
+# ─────────────────────────────────────────────────────────────────
+
+@app.route("/api/debug-pdf", methods=["POST"])
+@login_required
+@admin_required
+def api_debug_pdf():
+    """Returns raw extracted text from PDF — use for debugging parsing."""
+    if "file" not in request.files:
+        return jsonify({"error": "Nenhum arquivo"}), 400
+    import pdfplumber
+    pdf_bytes = request.files["file"].read()
+    full_text = ""
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        for i, page in enumerate(pdf.pages):
+            full_text += f"\n\n=== PAGE {i+1} ===\n"
+            full_text += (page.extract_text() or "(sem texto)")
+    return jsonify({"text": full_text})
 
 # ─────────────────────────────────────────────────────────────────
 # API — Auto-close (GitHub Actions webhook)
@@ -515,18 +566,15 @@ def api_auto_close():
     if AUTO_CLOSE_SECRET and secret != AUTO_CLOSE_SECRET:
         return jsonify({"error": "Unauthorized"}), 401
 
-    # Reads last portfolio date as the closing date
     portfolio = load_portfolio()
     summary   = portfolio.get("summary", {})
-    today     = date.today().isoformat()
 
     if not summary.get("date"):
         return jsonify({"error": "Sem dados de carteira para fechar"}), 400
 
     hist = load_quota_history()
-    existing_dates = [h.get("date") for h in hist]
-    if summary["date"] in existing_dates:
-        return jsonify({"ok": True, "msg": "Já registrado", "date": summary["date"]})
+    if summary["date"] in [h.get("date") for h in hist]:
+        return jsonify({"ok": True, "msg": "Ja registrado", "date": summary["date"]})
 
     hist.append({
         "date":         summary["date"],
